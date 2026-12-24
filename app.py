@@ -54,20 +54,23 @@ if guest_token:
             st.divider()
 
             st.info(
-    "Your selfie will be used only to find your photos "
-    "from this wedding."
-)
+                "Your selfie will be used only to find your photos "
+                "from this wedding."
+            )
 
-consent = st.checkbox(
-    "I agree to use my live selfie for finding my wedding photos."
-)
+            consent = st.checkbox(
+                "I agree to use my live selfie for finding my wedding photos."
+            )
 
-if consent:
-    selfie = st.camera_input("Take your selfie")
+            if consent:
+                selfie = st.camera_input("Take your selfie")
 
-    if selfie:
-        st.success("Selfie captured successfully!")
-        st.image(selfie, caption="Your captured selfie")
+                if selfie:
+                    st.success("Selfie captured successfully!")
+                    st.image(
+                        selfie,
+                        caption="Your captured selfie"
+                    )
 
         else:
             st.error("Invalid or expired wedding access link.")
