@@ -1,6 +1,8 @@
 
 import streamlit as st
 import hmac
+import uuid
+import os
 from datetime import date
 from supabase import create_client
 
@@ -10,7 +12,9 @@ st.set_page_config(
     layout="wide"
 )
 
-# Connect to Supabase
+BUCKET = "wedding-photos"
+
+
 @st.cache_resource
 def get_supabase():
     return create_client(
@@ -18,9 +22,10 @@ def get_supabase():
         st.secrets["SUPABASE_SECRET_KEY"]
     )
 
+
 st.title("📸 Wedding Photo Platform")
 
-# Admin login
+# ADMIN LOGIN
 if "admin_logged_in" not in st.session_state:
     st.session_state.admin_logged_in = False
 
@@ -44,16 +49,16 @@ if not st.session_state.admin_logged_in:
 
     st.stop()
 
-# Admin dashboard
-st.success("Admin login successful!")
 
 if st.button("Logout"):
     st.session_state.admin_logged_in = False
     st.rerun()
 
+
 try:
     supabase = get_supabase()
 
+    # CREATE WEDDING EVENT
     st.header("Create Wedding Event")
 
     event_name = st.text_input("Wedding Name")
@@ -76,6 +81,7 @@ try:
 
     st.divider()
 
+    # GET WEDDING EVENTS
     st.header("Your Wedding Events")
 
     response = (
@@ -92,10 +98,124 @@ try:
             st.subheader(event["event_name"])
             st.write("Wedding Date:", event["event_date"])
             st.caption(f"Event ID: {event['id']}")
-            st.divider()
     else:
         st.info("No wedding events created yet.")
 
+    st.divider()
+
+    # PHOTO UPLOAD
+    st.header("Upload Wedding Photos")
+
+    if events:
+        event_options = {
+            f"{event['event_name']} (ID: {event['id']})": event["id"]
+            for event in events
+        }
+
+        selected_event = st.selectbox(
+            "Select Wedding Event",
+            list(event_options.keys())
+        )
+
+        event_id = event_options[selected_event]
+
+        uploaded_files = st.file_uploader(
+            "Select multiple wedding photos",
+            type=["jpg", "jpeg", "png"],
+            accept_multiple_files=True
+        )
+
+        if st.button("Upload Photos"):
+            if uploaded_files:
+                success_count = 0
+
+                for photo in uploaded_files:
+                    try:
+                        extension = os.path.splitext(photo.name)[1].lower()
+                        unique_name = f"{uuid.uuid4().hex}{extension}"
+                        storage_path = f"{event_id}/{unique_name}"
+
+                        supabase.storage.from_(BUCKET).upload(
+                            storage_path,
+                            photo.getvalue(),
+                            file_options={
+                                "content-type": photo.type,
+                                "upsert": "false"
+                            }
+                        )
+
+                        success_count += 1
+
+                    except Exception as upload_error:
+                        st.error(
+                            f"Could not upload {photo.name}: {upload_error}"
+                        )
+
+                if success_count:
+                    st.success(
+                        f"{success_count} photos uploaded to cloud successfully!"
+                    )
+                    st.rerun()
+
+            else:
+                st.warning("Please select photos first.")
+
+    st.divider()
+
+    # CLOUD PHOTO GALLERY
+    st.header("Wedding Photo Gallery")
+
+    if events:
+        gallery_event = st.selectbox(
+            "Choose Wedding Event",
+            list(event_options.keys()),
+            key="gallery_event"
+        )
+
+        gallery_id = event_options[gallery_event]
+
+        photo_list = (
+            supabase.storage
+            .from_(BUCKET)
+            .list(str(gallery_id))
+        )
+
+        photos = [
+            item for item in photo_list
+            if item.get("name", "").lower().endswith(
+                (".jpg", ".jpeg", ".png")
+            )
+        ]
+
+        if photos:
+            st.write(f"Total cloud photos: {len(photos)}")
+
+            columns = st.columns(3)
+
+            for index, photo in enumerate(photos):
+                photo_path = f"{gallery_id}/{photo['name']}"
+
+                signed_result = (
+                    supabase.storage
+                    .from_(BUCKET)
+                    .create_signed_url(photo_path, 3600)
+                )
+
+                signed_url = (
+                    signed_result.get("signedURL")
+                    or signed_result.get("signedUrl")
+                )
+
+                if signed_url:
+                    with columns[index % 3]:
+                        st.image(
+                            signed_url,
+                            caption=photo["name"],
+                            use_container_width=True
+                        )
+        else:
+            st.info("No cloud photos uploaded for this wedding yet.")
+
 except Exception as error:
-    st.error("Unable to connect to Supabase.")
+    st.error("Something went wrong.")
     st.code(str(error))
