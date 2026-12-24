@@ -23,7 +23,49 @@ def get_supabase():
     )
 
 
+supabase = get_supabase()
+
 st.title("📸 Wedding Photo Platform")
+
+# GUEST PAGE
+guest_token = st.query_params.get("guest")
+
+if guest_token:
+    st.header("Wedding Guest Photo Access")
+
+    try:
+        response = (
+            supabase.table("weddings")
+            .select("event_name,event_date")
+            .eq("guest_token", guest_token)
+            .limit(1)
+            .execute()
+        )
+
+        events = response.data or []
+
+        if events:
+            event = events[0]
+
+            st.success("Wedding event verified!")
+            st.subheader(event["event_name"])
+            st.write("Wedding Date:", event["event_date"])
+
+            st.divider()
+
+            st.info(
+                "Your personal photo access will be available "
+                "after we complete selfie verification."
+            )
+
+        else:
+            st.error("Invalid or expired wedding access link.")
+
+    except Exception:
+        st.error("Unable to verify this wedding link. Please try again.")
+
+    st.stop()
+
 
 # ADMIN LOGIN
 if "admin_logged_in" not in st.session_state:
@@ -56,8 +98,6 @@ if st.button("Logout"):
 
 
 try:
-    supabase = get_supabase()
-
     # CREATE WEDDING EVENT
     st.header("Create Wedding Event")
 
@@ -98,6 +138,16 @@ try:
             st.subheader(event["event_name"])
             st.write("Wedding Date:", event["event_date"])
             st.caption(f"Event ID: {event['id']}")
+
+            if event.get("guest_token"):
+                guest_url = (
+                    f"{st.context.url.split('?')[0]}"
+                    f"?guest={event['guest_token']}"
+                )
+
+                st.code(guest_url)
+                st.caption("Guest access link")
+
     else:
         st.info("No wedding events created yet.")
 
